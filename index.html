@@ -1151,41 +1151,57 @@ function processExcelData(arrayBuffer) {
 async function autoLoadData() {
   const subtitle = document.getElementById("header-subtitle");
   const manualBtn = document.getElementById("manual-load-btn");
-  
   try {
-    if (location.protocol === "file:") throw new Error("Al abrir el HTML como archivo local, el navegador puede bloquear la carga automática. Usa el botón de importación manual.");
-    const response = await fetch('BasedatosWeb(2).xlsx');
-    if (!response.ok) throw new Error("Archivo no encontrado en el servidor.");
-    
-    const arrayBuffer = await response.arrayBuffer();
-    FOODS = processExcelData(arrayBuffer);
-    
-    subtitle.textContent = "Base de datos AESAN cargada";
-    showBanner(`✅ <strong>¡Todo listo!</strong> Se han cargado automáticamente <strong>${FOODS.length}</strong> productos desde el servidor.`, "ok");
+    if (location.protocol === "file:") throw new Error("Abre Diab desde su dirección web para conectar con el catálogo AESAN.");
+    subtitle.textContent = "Conectando con el catálogo AESAN…";
+    const first = await fetch("/api/status", { headers: { "Accept": "application/json" } });
+    if (!first.ok) throw new Error("El servidor no ha podido confirmar el estado del catálogo.");
+    const status = await first.json();
+    if (status.catalogo !== "cargado") throw new Error(status.detalle || "El catálogo AESAN no está disponible en el servidor.");
+
+    const pageSize = 500;
+    const firstPageResponse = await fetch(`/api/alimentos?limit=${pageSize}&offset=0`);
+    if (!firstPageResponse.ok) throw new Error("No se pudo consultar la API de alimentos.");
+    const firstPage = await firstPageResponse.json();
+    const total = Number(firstPage.total) || 0;
+    const rows = Array.isArray(firstPage.resultados) ? firstPage.resultados : [];
+    for (let offset = rows.length; offset < total; offset += pageSize) {
+      const response = await fetch(`/api/alimentos?limit=${pageSize}&offset=${offset}`);
+      if (!response.ok) throw new Error(`Error al cargar el catálogo (registros ${offset}–${Math.min(offset + pageSize, total)}).`);
+      const page = await response.json();
+      if (!Array.isArray(page.resultados)) throw new Error("La API devolvió un formato de datos inesperado.");
+      rows.push(...page.resultados);
+      subtitle.textContent = `Cargando AESAN… ${Math.min(rows.length, total)} de ${total}`;
+    }
+    const toNum = v => v === null || v === undefined || v === "" || !Number.isFinite(Number(v)) ? null : Number(v);
+    FOODS = deepFreeze(rows.map(r => ({
+      id: r.id, cat: r.categoria || "", sub: r.subcategoria || "", ean: r.ean || "",
+      name: r.nombre || r.nombre_comercial || r.denominacion_legal || "",
+      brand: r.marca || "", legal: r.denominacion_legal || "", ing: r.ingredientes || "",
+      kj: toNum(r.energia_kj), kcal: toNum(r.energia_kcal), fat: toNum(r.grasas_g),
+      sat: toNum(r.saturadas_g), carbs: toNum(r.hidratos_g), sugar: toNum(r.azucares_g),
+      prot: toNum(r.proteinas_g), salt: toNum(r.sal_g)
+    })).filter(f => f.name));
+    if (!FOODS.length) throw new Error("La API no ha devuelto alimentos utilizables.");
+    subtitle.textContent = `Catálogo AESAN conectado · ${FOODS.length.toLocaleString("es-ES")} registros`;
     buildFilters();
     renderCatalogList();
     renderSpotlight();
-    renderWeeklyMenus(); 
-    manualBtn.style.display = "flex";
-    
+    renderWeeklyMenus();
+    if (manualBtn) manualBtn.style.display = "none";
+    showBanner(`Catálogo AESAN cargado desde el servidor: ${FOODS.length.toLocaleString("es-ES")} registros.`, "ok");
   } catch (err) {
-    console.warn("Carga automática fallida:", err.message);
-    subtitle.textContent = "Modo local / demostración";
-    manualBtn.style.display = "flex";
-    showBanner(`⚠️ <strong>No se pudo cargar la base AESAN</strong> (${esc(err.message)}). Usa el botón <strong>"Cargar Excel AESAN manual"</strong>. Los dos registros siguientes son solo datos de demostración, no datos oficiales.`, "err");
-    
-    const demoData = [
-      {id:1,cat:"Demo",sub:"Pan",ean:"000",name:"PAN INTEGRAL DE MOLDE",brand:"HACENDADO",legal:"Pan integral de molde 100% integral.",ing:"Harina integral, agua, levadura, sal.",kj:1000,kcal:250,fat:3,sat:0.5,carbs:40,sugar:2,prot:8,salt:1.2},
-      {id:2,cat:"Demo",sub:"Lácteos",ean:"001",name:"YOGUR GRIEGO NATURAL",brand:"FAGE",legal:"Yogur griego natural sin azúcar.",ing:"Leche pasteurizada, fermentos lácteos.",kj:400,kcal:95,fat:5,sat:3,carbs:4,sugar:4,prot:9,salt:0.1}
-    ];
-    FOODS = deepFreeze(demoData);
+    console.error("Error de conexión con la API AESAN:", err);
+    subtitle.textContent = "No se pudo conectar con AESAN";
+    if (manualBtn) manualBtn.style.display = "flex";
+    showBanner(`No se pudo cargar el catálogo desde el servidor: ${esc(err.message)}. Comprueba /api/status.`, "err");
+    FOODS = deepFreeze([]);
     buildFilters();
     renderCatalogList();
     renderSpotlight();
     renderWeeklyMenus();
   }
 }
-
 // --- CARGA MANUAL ---
 document.getElementById("fileIn").addEventListener("change", (e) => {
   const file = e.target.files && e.target.files[0];
