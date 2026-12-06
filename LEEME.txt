@@ -1,0 +1,22 @@
+DIAB — archivos de actualización
+
+1) Haz una copia de seguridad de tu repositorio.
+2) Descarga y descomprime este paquete.
+3) Sustituye app.py y requirements.txt por los incluidos.
+4) Copia parchear_index.py en la carpeta donde está tu index.html.
+5) Ejecuta en esa carpeta: python parchear_index.py index.html
+   El script crea index.html.bak y modifica solo la función de carga automática,
+   conservando el resto de la interfaz y funcionalidades.
+6) Sube a GitHub app.py, requirements.txt e index.html (el index ya parcheado).
+   No subas index.html.bak.
+7) En Render conserva Build Command: pip install -r requirements.txt
+   y Start Command: gunicorn app:app
+8) Comprueba https://TU-DOMINIO/api/status y después la página principal.
+
+El Excel BasedatosWeb(2).xlsx debe permanecer en la raíz junto a app.py.
+
+IMPORTANTE SOBRE RECETAS:
+Este paquete conecta el catálogo AESAN con la carga de alimentos de la aplicación.
+No inventa cantidades de recetas ni hace una asignación automática ambigua de
+ingredientes. Por tanto, las recetas sin cantidades y correspondencias exactas
+seguirán sin cálculo; se requiere completar esa parte con datos de cada receta.
